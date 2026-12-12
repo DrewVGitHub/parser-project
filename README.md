@@ -46,6 +46,5 @@ To view the parse tree as an image:
 antlr4-parse MiniPython.g4 script -gui tests/project_deliverable_3.py
 ```
 
-## Demo Video
-
-The demo video is submitted on Canvas with the project.
+## Demo Video on YouTube
+https://youtu.be/jcTbECaP0q4
