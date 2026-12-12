@@ -3,19 +3,120 @@ grammar MiniPython;
 //  MiniPython: lightweight Python 3 parser
 //  Deliverable 1: arithmetic + assignment operators
 //  Deliverable 2: if/elif/else blocks + conditional statements
+//  Deliverable 3: while/for loops + nested structures + comments
 
-// ------------- parser rules --------------
+// ------------ parser rules --------------
 
-// whole input file: statements separated by line breaks
+// whole input file: unindented statements separated by line breaks
 script
-    : LINE_END? (instruction (LINE_END instruction)*)? LINE_END? EOF
+    : LINE_END* (line0 (LINE_END+ line0)*)? LINE_END* EOF
     ;
 
-// one top-level statement
-instruction
+// *** indentation level 0 (no indent) ***
+
+line0
     : assignment
-    | decision
+    | branch0
+    | loop0
     ;
+
+branch0
+    : ifHead body1 (LINE_END elifHead body1)* (LINE_END elseHead body1)?
+    ;
+
+loop0
+    : (whileHead | forHead) body1
+    ;
+
+// *** indentation level 1 ***
+
+body1
+    : (LINE_D1 line1)+
+    ;
+
+line1
+    : assignment
+    | branch1
+    | loop1
+    ;
+
+branch1
+    : ifHead body2 (LINE_D1 elifHead body2)* (LINE_D1 elseHead body2)?
+    ;
+
+loop1
+    : (whileHead | forHead) body2
+    ;
+
+// *** indentation level 2 ***
+
+body2
+    : (LINE_D2 line2)+
+    ;
+
+line2
+    : assignment
+    | branch2
+    | loop2
+    ;
+
+branch2
+    : ifHead body3 (LINE_D2 elifHead body3)* (LINE_D2 elseHead body3)?
+    ;
+
+loop2
+    : (whileHead | forHead) body3
+    ;
+
+// *** indentation level 3 ***
+
+body3
+    : (LINE_D3 line3)+
+    ;
+
+line3
+    : assignment
+    | branch3
+    | loop3
+    ;
+
+branch3
+    : ifHead body4 (LINE_D3 elifHead body4)* (LINE_D3 elseHead body4)?
+    ;
+
+loop3
+    : (whileHead | forHead) body4
+    ;
+
+// *** indentation level 4 (deepest level) ***
+
+body4
+    : (LINE_D4 assignment)+
+    ;
+
+// *** block headers ***
+
+ifHead
+    : IF_KW logic COLON
+    ;
+
+elifHead
+    : ELIF_KW logic COLON
+    ;
+
+elseHead
+    : ELSE_KW COLON
+    ;
+
+whileHead
+    : WHILE_KW logic COLON
+    ;
+
+forHead
+    : FOR_KW NAME IN_KW calc COLON
+    ;
+
+// *** statements and expressions ***
 
 // variable, assignment operator, value
 assignment
@@ -28,28 +129,6 @@ updateOp
     | SUB_SET
     | MUL_SET
     | DIV_SET
-    ;
-
-// if block with optional elif blocks and optional else block
-decision
-    : ifPart elifPart* elsePart?
-    ;
-
-ifPart
-    : IF_KW logic COLON body
-    ;
-
-elifPart
-    : LINE_END ELIF_KW logic COLON body
-    ;
-
-elsePart
-    : LINE_END ELSE_KW COLON body
-    ;
-
-// indented lines under an if, elif, or else
-body
-    : (BODY_LINE assignment)+
     ;
 
 // boolean logic, listed from highest to lowest precedence
@@ -79,15 +158,16 @@ calc
     ;
 
 value
-    : LPAREN calc RPAREN       # groupValue
-    | LBRACK items? RBRACK     # listValue
-    | NAME                     # nameValue
-    | (INT | FLOAT)            # numberValue
-    | STRING                   # textValue
-    | (TRUE | FALSE)           # boolValue
+    : LPAREN calc RPAREN            # groupValue
+    | LBRACK items? RBRACK          # listValue
+    | NAME LPAREN items? RPAREN     # callValue
+    | NAME                          # nameValue
+    | (INT | FLOAT)                 # numberValue
+    | STRING                        # textValue
+    | (TRUE | FALSE)                # boolValue
     ;
 
-// comma-separated list elements
+// comma-separated list elements or call arguments
 items
     : calc (COMMA calc)*
     ;
@@ -125,14 +205,17 @@ COMMA  : ',' ;
 COLON  : ':' ;
 
 // keywords (must come before NAME)
-IF_KW   : 'if' ;
-ELIF_KW : 'elif' ;
-ELSE_KW : 'else' ;
-AND_KW  : 'and' ;
-OR_KW   : 'or' ;
-NOT_KW  : 'not' ;
-TRUE    : 'True' ;
-FALSE   : 'False' ;
+IF_KW    : 'if' ;
+ELIF_KW  : 'elif' ;
+ELSE_KW  : 'else' ;
+FOR_KW   : 'for' ;
+IN_KW    : 'in' ;
+WHILE_KW : 'while' ;
+AND_KW   : 'and' ;
+OR_KW    : 'or' ;
+NOT_KW   : 'not' ;
+TRUE     : 'True' ;
+FALSE    : 'False' ;
 
 // identifiers
 NAME : [a-zA-Z_] [a-zA-Z_0-9]* ;
@@ -148,15 +231,29 @@ STRING
     | '\'' (~['\\\r\n] | '\\' .)* '\''
     ;
 
-// line break into an indented line (one tab or four spaces)
-BODY_LINE : BLANK_LINES EOL STEP ;
+// line breaks, named by the indentation of the next line
+// (one level = one tab or four spaces)
+LINE_D4  : FILLER EOL STEP STEP STEP STEP ;
+LINE_D3  : FILLER EOL STEP STEP STEP ;
+LINE_D2  : FILLER EOL STEP STEP ;
+LINE_D1  : FILLER EOL STEP ;
+LINE_END : FILLER EOL ;
 
-// line break into an unindented line
-LINE_END : BLANK_LINES EOL ;
+fragment EOL    : '\r'? '\n' | '\r' ;
+fragment STEP   : '\t' | '    ' ;
 
-fragment EOL         : '\r'? '\n' | '\r' ;
-fragment BLANK_LINES : (EOL [ \t]*)* ;
-fragment STEP        : '\t' | '    ' ;
+// blank lines and comment-only lines between statements
+fragment FILLER : (EOL [ \t]* (REMARK_TEXT [ \t]*)?)* ;
+
+// # comments and ''' / """ comment blocks
+fragment REMARK_TEXT
+    : '#' ~[\r\n]*
+    | '\'\'\'' (~'\'' | '\'' ~'\'' | '\'\'' ~'\'')* '\'\'\''
+    | '"""' (~'"' | '"' ~'"' | '""' ~'"')* '"""'
+    ;
+
+// comments not caught by a line break (end of a code line, start or end of file)
+REMARK : REMARK_TEXT -> skip ;
 
 // spaces and tabs inside a line are ignored
 GAP : [ \t]+ -> skip ;
